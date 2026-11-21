@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from clinlink.schema import Document, Span
+from clinlink.schema import Concept, Document, Span
 
 SPLIT_FILES = {
     "train": "CDR_TrainingSet.PubTator.txt",
@@ -43,3 +43,12 @@ def parse_pubtator_block(block: str) -> Document:
         concept_ids = tuple(i for i in ids.split("|") if i != UNLINKED_ID)
         spans.append(Span(int(start), int(end), label, concept_ids, mention))
     return Document(doc_id, text, tuple(spans))
+
+
+def mesh_label(concept: Concept) -> str | None:
+    """Map a MeSH concept to a BC5CDR label using its tree numbers or SCR class."""
+    if any(t.startswith(("C", "F03")) for t in concept.categories) or "SCR3" in concept.categories:
+        return "Disease"
+    if any(t.startswith("D") for t in concept.categories) or "SCR1" in concept.categories:
+        return "Chemical"
+    return None
