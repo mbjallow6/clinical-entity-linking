@@ -1,4 +1,4 @@
-"""Evaluate dictionary baselines on BC5CDR and show their most frequent errors."""
+"""Ablation of dictionary baselines on BC5CDR, with the most frequent errors of the last."""
 
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ def main() -> None:
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
     parser.add_argument("--split", choices=["dev", "test"], default="dev")
     parser.add_argument("--min-chars", type=int, default=4, help="shortest MeSH name used")
+    parser.add_argument("--min-precision", type=float, default=0.5, help="pruning threshold")
+    parser.add_argument("--min-count", type=int, default=3, help="matches needed to prune")
     parser.add_argument("--show-errors", type=int, default=15)
     args = parser.parse_args()
 
@@ -30,18 +32,26 @@ def main() -> None:
     train, gold = load_bc5cdr(corpus_dir, "train"), load_bc5cdr(corpus_dir, args.split)
     mesh = load_mesh(args.raw_dir / "mesh/desc2026.xml", args.raw_dir / "mesh/supp2026.xml")
 
-    train_only = DictionaryLinker()
-    train_only.add_all(entries_from_annotations(train))
+    def build(use_mesh: bool, keep_case: bool) -> DictionaryLinker:
+        linker = DictionaryLinker(keep_abbreviation_case=keep_case)
+        linker.add_all(entries_from_annotations(train, keep_case))
+        if use_mesh:
+            linker.add_all(entries_from_terminology(mesh.values(), mesh_label, args.min_chars))
+        return linker
 
-    with_mesh = DictionaryLinker()
-    with_mesh.add_all(entries_from_annotations(train))
-    with_mesh.add_all(entries_from_terminology(mesh.values(), mesh_label, args.min_chars))
+    pruned = build(use_mesh=True, keep_case=True)
+    removed = pruned.prune(train, args.min_precision, args.min_count)
+    variants = {
+        "A: train": build(use_mesh=False, keep_case=False),
+        "B: + MeSH": build(use_mesh=True, keep_case=False),
+        "C: + abbreviation case": build(use_mesh=True, keep_case=True),
+        "D: + precision pruning": pruned,
+    }
 
     print(f"Evaluated on: {args.split}")
-    results = {}
-    for name, linker in (("A: train", train_only), ("B: train+MeSH", with_mesh)):
+    pred = []
+    for name, linker in variants.items():
         pred = [linker.predict(doc) for doc in gold]
-        results[name] = pred
         print(f"\n{name}  ({len(linker):,} names)")
         for label in (None, "Chemical", "Disease"):
             g, p = only(gold, label), only(pred, label)
@@ -50,7 +60,8 @@ def main() -> None:
                 f"linking {linking_prf(g, p)}  charIoU {char_iou(g, p):.3f}"
             )
 
-    show_errors(gold, results["B: train+MeSH"], args.show_errors)
+    print(f"\nPruned {len(removed)} names (name, correct, matched): {removed[: args.show_errors]}")
+    show_errors(gold, pred, args.show_errors)
 
 
 def only(docs: list[Document], label: str | None) -> list[Document]:
@@ -65,17 +76,13 @@ def show_errors(gold: list[Document], pred: list[Document], top: int) -> None:
         gold_keys = {(s.start, s.end, s.label) for s in g.spans}
         pred_keys = {(s.start, s.end, s.label) for s in p.spans}
         false_pos.update(
-            f"{s.text.lower()} [{s.label}]"
-            for s in p.spans
-            if (s.start, s.end, s.label) not in gold_keys
+            f"{s.text} [{s.label}]" for s in p.spans if (s.start, s.end, s.label) not in gold_keys
         )
         false_neg.update(
-            f"{s.text.lower()} [{s.label}]"
-            for s in g.spans
-            if (s.start, s.end, s.label) not in pred_keys
+            f"{s.text} [{s.label}]" for s in g.spans if (s.start, s.end, s.label) not in pred_keys
         )
-    print(f"\nMost frequent false positives (B): {false_pos.most_common(top)}")
-    print(f"\nMost frequent false negatives (B): {false_neg.most_common(top)}")
+    print(f"\nMost frequent false positives (last variant): {false_pos.most_common(top)}")
+    print(f"\nMost frequent false negatives (last variant): {false_neg.most_common(top)}")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from clinlink.linking.dictionary import (
     Entry,
     entries_from_annotations,
     entries_from_terminology,
+    normalize,
 )
 
 CANCER = Entry("Disease", ("D001943",))
@@ -65,3 +66,35 @@ def test_mesh_label_mapping():
     assert mesh_label(Concept("C2", "x", (), ("SCR3",))) == "Disease"
     assert mesh_label(Concept("C3", "x", (), ("SCR4",))) is None
     assert mesh_label(Concept("D4", "x", (), ("A01.378",))) is None
+
+
+def test_normalize_keeps_case_of_abbreviations_and_symbols():
+    assert [normalize(t) for t in ["NO", "ALL", "mRNA", "Mg", "H"]] == [
+        "NO",
+        "ALL",
+        "mRNA",
+        "Mg",
+        "H",
+    ]
+    assert [normalize(t) for t in ["no", "No", "Cancer", "mg"]] == ["no", "No", "cancer", "mg"]
+
+
+def test_abbreviations_only_match_with_their_case():
+    nitric_oxide = Entry("Chemical", ("D009569",))
+    linker = DictionaryLinker()
+    linker.add("NO", nitric_oxide)
+    assert spans_of(linker, "NO was given, no effect.") == [("NO", ("D009569",))]
+    folded = DictionaryLinker(keep_abbreviation_case=False)
+    folded.add("NO", nitric_oxide)
+    assert len(spans_of(folded, "NO was given, no effect.")) == 2
+
+
+def test_prune_removes_names_that_are_rarely_gold():
+    drug = Entry("Chemical", ("D004364",))
+    linker = DictionaryLinker()
+    linker.add_all([("drug", drug), ("aspirin", Entry("Chemical", ("D001241",)))])
+    text = "The drug aspirin. A drug. The drug."
+    gold = Document("d", text, (Span(9, 16, "Chemical", ("D001241",), "aspirin"),))
+    removed = linker.prune([gold], min_precision=0.5, min_count=3)
+    assert removed == [("drug", 0, 3)]
+    assert spans_of(linker, text) == [("aspirin", ("D001241",))]
