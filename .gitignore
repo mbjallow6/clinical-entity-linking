@@ -1,0 +1,19 @@
+# Data and artefacts: never commit (licences, data use agreements, size)
+data/
+outputs/
+*.pt
+*.bin
+*.safetensors
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tools
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.vscode/
