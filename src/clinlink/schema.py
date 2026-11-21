@@ -41,3 +41,18 @@ class Document:
                     f"{self.doc_id}: offset mismatch at {span.start}:{span.end}: "
                     f"expected {span.text!r}, found {found!r}"
                 )
+
+
+@dataclass(frozen=True, slots=True)
+class Concept:
+    """An entry of a terminology: identifier, preferred name, synonyms and categories."""
+
+    concept_id: str
+    name: str
+    synonyms: tuple[str, ...] = ()
+    categories: tuple[str, ...] = ()
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Preferred name followed by all distinct synonyms."""
+        return (self.name, *(s for s in self.synonyms if s != self.name))
