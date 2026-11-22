@@ -98,3 +98,12 @@ def test_prune_removes_names_that_are_rarely_gold():
     removed = linker.prune([gold], min_precision=0.5, min_count=3)
     assert removed == [("drug", 0, 3)]
     assert spans_of(linker, text) == [("aspirin", ("D001241",))]
+
+
+def test_mesh_label_can_exclude_protein_and_enzyme_branches():
+    excluded = ("D08.811", "D12.776")
+    channel = Concept("D1", "Calcium Channels", (), ("D12.776.157.530",))
+    insulin = Concept("D2", "Insulin", (), ("D06.472.699.587", "D12.776.631.560"))
+    assert mesh_label(channel) == "Chemical"
+    assert mesh_label(channel, excluded) is None
+    assert mesh_label(insulin, excluded) == "Chemical"  # also a hormone (D06), so kept

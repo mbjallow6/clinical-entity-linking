@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from clinlink.datasets.bc5cdr import load_bc5cdr, mesh_label
@@ -33,24 +34,33 @@ def main() -> None:
     train, gold = load_bc5cdr(corpus_dir, "train"), load_bc5cdr(corpus_dir, args.split)
     mesh = load_mesh(args.raw_dir / "mesh/desc2026.xml", args.raw_dir / "mesh/supp2026.xml")
 
-    def build(use_mesh: bool, keep_case: bool) -> DictionaryLinker:
+    def build(
+        use_mesh: bool = True,
+        keep_case: bool = True,
+        prune: bool = True,
+        excluded: tuple[str, ...] = (),
+    ) -> DictionaryLinker:
         linker = DictionaryLinker(keep_abbreviation_case=keep_case)
         linker.add_all(entries_from_annotations(train, keep_case))
         if use_mesh:
-            linker.add_all(entries_from_terminology(mesh.values(), mesh_label, args.min_chars))
+            label_of = partial(mesh_label, excluded_chemicals=excluded)
+            linker.add_all(entries_from_terminology(mesh.values(), label_of, args.min_chars))
+        if prune:
+            linker.prune(train, args.min_precision, args.min_count)
         return linker
 
-    pruned = build(use_mesh=True, keep_case=True)
-    removed = pruned.prune(train, args.min_precision, args.min_count)
-    train_only = build(use_mesh=False, keep_case=False)
-    with_mesh = build(use_mesh=True, keep_case=True)
-    folded = build(use_mesh=True, keep_case=False)
+    def with_abbreviations(linker: DictionaryLinker):
+        return lambda doc: propagate_abbreviations(linker.predict(doc))
+
+    pruned = build()
     variants = {
-        "A: train": train_only.predict,
-        "B: + MeSH": folded.predict,
-        "C: + abbreviation case": with_mesh.predict,
+        "A: train": build(use_mesh=False, keep_case=False, prune=False).predict,
+        "B: + MeSH": build(keep_case=False, prune=False).predict,
+        "C: + abbreviation case": build(prune=False).predict,
         "D: + precision pruning": pruned.predict,
-        "E: + local abbreviations": lambda doc: propagate_abbreviations(pruned.predict(doc)),
+        "E: + local abbreviations": with_abbreviations(pruned),
+        "F: + no proteins/enzymes": with_abbreviations(build(excluded=("D08.811", "D12.776"))),
+        "G: + no peptides": with_abbreviations(build(excluded=("D08.811", "D12.776", "D12.644"))),
     }
 
     print(f"Evaluated on: {args.split}")
@@ -65,7 +75,6 @@ def main() -> None:
                 f"linking {linking_prf(g, p)}  charIoU {char_iou(g, p):.3f}"
             )
 
-    print(f"\nPruned {len(removed)} names (name, correct, matched): {removed[: args.show_errors]}")
     show_errors(gold, pred, args.show_errors)
 
 

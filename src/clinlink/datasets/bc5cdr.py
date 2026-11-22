@@ -45,10 +45,15 @@ def parse_pubtator_block(block: str) -> Document:
     return Document(doc_id, text, tuple(spans))
 
 
-def mesh_label(concept: Concept) -> str | None:
-    """Map a MeSH concept to a BC5CDR label using its tree numbers or SCR class."""
-    if any(t.startswith(("C", "F03")) for t in concept.categories) or "SCR3" in concept.categories:
+def mesh_label(concept: Concept, excluded_chemicals: tuple[str, ...] = ()) -> str | None:
+    """Map a MeSH concept to a BC5CDR label using its tree numbers or SCR class.
+
+    A descriptor is a Chemical if at least one of its D-tree numbers lies outside the
+    ``excluded_chemicals`` branches (e.g. "D12.776" proteins, "D08.811" enzymes).
+    """
+    trees = concept.categories
+    if any(t.startswith(("C", "F03")) for t in trees) or "SCR3" in trees:
         return "Disease"
-    if any(t.startswith("D") for t in concept.categories) or "SCR1" in concept.categories:
+    if any(t.startswith("D") and not t.startswith(excluded_chemicals) for t in trees):
         return "Chemical"
-    return None
+    return "Chemical" if "SCR1" in trees else None
