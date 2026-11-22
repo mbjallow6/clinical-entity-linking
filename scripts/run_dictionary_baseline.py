@@ -9,6 +9,7 @@ from pathlib import Path
 
 from clinlink.datasets.bc5cdr import load_bc5cdr, mesh_label
 from clinlink.evaluation import char_iou, linking_prf, ner_prf
+from clinlink.linking.abbreviations import propagate_abbreviations
 from clinlink.linking.dictionary import (
     DictionaryLinker,
     entries_from_annotations,
@@ -41,18 +42,22 @@ def main() -> None:
 
     pruned = build(use_mesh=True, keep_case=True)
     removed = pruned.prune(train, args.min_precision, args.min_count)
+    train_only = build(use_mesh=False, keep_case=False)
+    with_mesh = build(use_mesh=True, keep_case=True)
+    folded = build(use_mesh=True, keep_case=False)
     variants = {
-        "A: train": build(use_mesh=False, keep_case=False),
-        "B: + MeSH": build(use_mesh=True, keep_case=False),
-        "C: + abbreviation case": build(use_mesh=True, keep_case=True),
-        "D: + precision pruning": pruned,
+        "A: train": train_only.predict,
+        "B: + MeSH": folded.predict,
+        "C: + abbreviation case": with_mesh.predict,
+        "D: + precision pruning": pruned.predict,
+        "E: + local abbreviations": lambda doc: propagate_abbreviations(pruned.predict(doc)),
     }
 
     print(f"Evaluated on: {args.split}")
     pred = []
-    for name, linker in variants.items():
-        pred = [linker.predict(doc) for doc in gold]
-        print(f"\n{name}  ({len(linker):,} names)")
+    for name, predict in variants.items():
+        pred = [predict(doc) for doc in gold]
+        print(f"\n{name}")
         for label in (None, "Chemical", "Disease"):
             g, p = only(gold, label), only(pred, label)
             print(
@@ -83,6 +88,21 @@ def show_errors(gold: list[Document], pred: list[Document], top: int) -> None:
         )
     print(f"\nMost frequent false positives (last variant): {false_pos.most_common(top)}")
     print(f"\nMost frequent false negatives (last variant): {false_neg.most_common(top)}")
+    print(f"\nMissed mentions inside a wrong prediction: {swallowed(gold, pred).most_common(top)}")
+
+
+def swallowed(gold: list[Document], pred: list[Document]) -> Counter[str]:
+    """Count gold mentions missed because an overlapping prediction took their place."""
+    counts: Counter[str] = Counter()
+    for g, p in zip(gold, pred, strict=True):
+        predicted = {(s.start, s.end, s.label) for s in p.spans}
+        for gs in g.spans:
+            if (gs.start, gs.end, gs.label) in predicted:
+                continue
+            for ps in p.spans:
+                if ps.start < gs.end and gs.start < ps.end:
+                    counts[f"{gs.text!r} -> {ps.text!r} [{ps.label}]"] += 1
+    return counts
 
 
 if __name__ == "__main__":
