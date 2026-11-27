@@ -1,23 +1,5 @@
 # Roadmap and status
 
-Single source of truth for plan, progress and decisions. Update it in the same commit as the work.
-Results with numbers: `experiments/bc5cdr/README.md`.
-
-## Resume in 1 minute
-    cd ~/projects/clinical-entity-linking
-    mamba activate clinlink          # forgot the name? mamba env list
-    git status && git log --oneline -8
-    pytest -q
-Then read "Next up" below.
-
-## Next up
-Phase 3: transformer span detection (start with 3.1).
-
-## Goal
-A reusable, tested pipeline for clinical entity linking (span detection + linking to a terminology),
-developed on open data (BC5CDR -> MeSH) and applied to German oncology text (BRONCO -> ICD-10-GM / OPS / ATC).
-Aim: a publishable contribution on the linking side, which current leaderboards do not measure.
-
 ## Plan
 
 ### Phase 0: setup ✅
