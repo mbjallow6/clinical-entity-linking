@@ -18,8 +18,8 @@
 
 ### Phase 3: transformer span detection
 - [ ] 3.1 Convert spans to token-level BIO labels; round-trip test (labels -> spans gives back gold)
-- [ ] 3.2 Fine-tune a biomedical encoder (BiomedBERT-class) on train, select on dev, GPU 0
-- [ ] 3.3 Compare NER F1 with the dictionary on dev; error analysis
+- [x] 3.2 Fine-tune a biomedical encoder (BiomedBERT-class) on train, select on dev, GPU 0
+- [ ] 3.3 error analysis of transformer predictions (disease false positives, boundaries).
 
 ### Phase 4: neural linking and final evaluation
 - [ ] 4.1 SapBERT embeddings of MeSH names; nearest-neighbour linking of detected spans
