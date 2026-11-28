@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from clinlink.schema import Document, Span
 
@@ -71,6 +71,13 @@ def char_iou(gold: Iterable[Document], pred: Iterable[Document]) -> float:
         len(gold_chars[c] & pred_chars[c]) / len(gold_chars[c] | pred_chars[c]) for c in concepts
     ]
     return sum(ious) / len(ious)
+
+
+def restrict_to_label(docs: Iterable[Document], label: str | None) -> list[Document]:
+    """Keep only spans with ``label``; ``None`` keeps all spans."""
+    if label is None:
+        return list(docs)
+    return [replace(d, spans=tuple(s for s in d.spans if s.label == label)) for d in docs]
 
 
 def _prf(

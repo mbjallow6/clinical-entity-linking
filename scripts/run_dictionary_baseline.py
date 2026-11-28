@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import replace
+
+# from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
 from clinlink.datasets.bc5cdr import load_bc5cdr, mesh_label
-from clinlink.evaluation import char_iou, linking_prf, ner_prf
+
+# from clinlink.evaluation import char_iou, linking_prf, ner_prf
+from clinlink.evaluation import char_iou, linking_prf, ner_prf, restrict_to_label
 from clinlink.linking.abbreviations import propagate_abbreviations
 from clinlink.linking.dictionary import (
     DictionaryLinker,
@@ -69,7 +72,8 @@ def main() -> None:
         pred = [predict(doc) for doc in gold]
         print(f"\n{name}")
         for label in (None, "Chemical", "Disease"):
-            g, p = only(gold, label), only(pred, label)
+            # g, p = only(gold, label), only(pred, label)
+            g, p = restrict_to_label(gold, label), restrict_to_label(pred, label)
             print(
                 f"  {label or 'All':8s} NER {ner_prf(g, p).f1:.3f}  "
                 f"linking {linking_prf(g, p)}  charIoU {char_iou(g, p):.3f}"
@@ -78,10 +82,10 @@ def main() -> None:
     show_errors(gold, pred, args.show_errors)
 
 
-def only(docs: list[Document], label: str | None) -> list[Document]:
-    if label is None:
-        return docs
-    return [replace(d, spans=tuple(s for s in d.spans if s.label == label)) for d in docs]
+# def only(docs: list[Document], label: str | None) -> list[Document]:
+#     if label is None:
+#         return docs
+#     return [replace(d, spans=tuple(s for s in d.spans if s.label == label)) for d in docs]
 
 
 def show_errors(gold: list[Document], pred: list[Document], top: int) -> None:
